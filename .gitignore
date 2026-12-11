@@ -18,7 +18,8 @@ generated_online/
 # Build trees, including the shader cache in build-win/
 build*/
 pgo/raw/
-third_party/
+third_party/*
+!third_party/simde
 __pycache__/
 *.pyc
 
