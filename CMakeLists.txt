@@ -49,7 +49,10 @@ add_compile_options(${F1CE_OPT_COMPILE})
 add_link_options(${F1CE_OPT_LINK})
 
 file(GLOB GENERATED_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/generated/ppu_*.cpp)
-if(NOT GENERATED_SOURCES)
+# F1CE_RUNTIME_ONLY: compile the runtime and the SPU translations without the game's translated PPU code (no
+# executable); checks a new host (the AArch64/Android port) builds before the game files are at hand.
+option(F1CE_RUNTIME_ONLY "Build only the runtime and SPU objects (no generated PPU code needed)" OFF)
+if(NOT GENERATED_SOURCES AND NOT F1CE_RUNTIME_ONLY)
   message(FATAL_ERROR "No generated sources: run 'python tools/recomp.py' first")
 endif()
 
@@ -140,15 +143,26 @@ endif()
 # SSE4.2 for processors without AVX2, built as f1ce_compat / f1ce_online_compat (the launchers start them on such a CPU;
 # fused multiply-add in software, same results). Spelled out as features because zig's driver does not accept -march.
 set(F1CE_ARCH v3 CACHE STRING "x86-64 level: v3 (AVX2, the default) or v2 (SSE4.2: f1ce_compat for CPUs without AVX2)")
-set_property(CACHE F1CE_ARCH PROPERTY STRINGS v3 v2)
-if(F1CE_ARCH STREQUAL "v3")
+set_property(CACHE F1CE_ARCH PROPERTY STRINGS v3 v2 arm64)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+  # AArch64 (Android): x86 intrinsics through SIMDe on NEON (runtime/x86compat.h); ARMv8.2 has fp16 and the
+  # dot-product/rdm extensions on every Android phone fast enough for this game (Snapdragon 845 and newer)
+  set(F1CE_ARCH arm64 CACHE STRING "" FORCE)
+  set(ARCH_FLAGS -march=armv8.2-a+fp16+dotprod+crc -ffp-contract=off
+    -Wno-format-security)   # (the NDK makes that an error; the log helpers pass their formats on)
+  include_directories(SYSTEM third_party/simde)
+elseif(F1CE_ARCH STREQUAL "v3")
   set(ARCH_FLAGS -msse4.2 -mpopcnt -mavx -mavx2 -mfma -mbmi -mbmi2 -mlzcnt -mmovbe -mf16c)
 elseif(F1CE_ARCH STREQUAL "v2")
   set(ARCH_FLAGS -msse4.2 -mpopcnt)
 else()
-  message(FATAL_ERROR "F1CE_ARCH must be v3 or v2")
+  message(FATAL_ERROR "F1CE_ARCH must be v3 or v2 (arm64 is chosen from the target processor)")
 endif()
 
+if(F1CE_RUNTIME_ONLY AND NOT GENERATED_SOURCES)
+  set(GENERATED_SOURCES ${CMAKE_BINARY_DIR}/ppu_none.cpp)
+  file(WRITE ${GENERATED_SOURCES} "// F1CE_RUNTIME_ONLY: no translated PPU code\n")
+endif()
 add_library(ppu_generated OBJECT ${GENERATED_SOURCES})
 # files whose giant functions (up to ~14k lines) take hours to compile instrumented: trained without a profile
 set(F1CE_PGO_SKIP ppu_030 ppu_035 ppu_045 CACHE STRING "Generated files built without PGO instrumentation")
@@ -210,7 +224,15 @@ if(ONLINE_SOURCES)
 endif()
 
 function(f1ce_game target generated)
-  add_executable(${target} $<TARGET_OBJECTS:f1ce_runtime> $<TARGET_OBJECTS:${generated}> $<TARGET_OBJECTS:spu_aot>)
+  if(ANDROID)   # SDL's Java activity (android/) loads libmain.so and calls SDL_main
+    add_library(${target} SHARED $<TARGET_OBJECTS:f1ce_runtime> $<TARGET_OBJECTS:${generated}> $<TARGET_OBJECTS:spu_aot>)
+    target_link_libraries(${target} PRIVATE android log)
+    if(target STREQUAL "f1ce")
+      set_target_properties(${target} PROPERTIES OUTPUT_NAME main)
+    endif()
+  else()
+    add_executable(${target} $<TARGET_OBJECTS:f1ce_runtime> $<TARGET_OBJECTS:${generated}> $<TARGET_OBJECTS:spu_aot>)
+  endif()
   if(F1CE_ARCH STREQUAL "v2")
     set_target_properties(${target} PROPERTIES OUTPUT_NAME ${target}_compat)   # (exitspawn keeps the suffix: loader.cpp)
   endif()
@@ -235,9 +257,11 @@ function(f1ce_game target generated)
     endif()
   endif()
 endfunction()
-f1ce_game(f1ce ppu_generated)
-if(ONLINE_SOURCES)
-  f1ce_game(f1ce_online ppu_generated_online)
+if(NOT F1CE_RUNTIME_ONLY)
+  f1ce_game(f1ce ppu_generated)
+  if(ONLINE_SOURCES)
+    f1ce_game(f1ce_online ppu_generated_online)
+  endif()
 endif()
 
 if(WIN32)
@@ -255,8 +279,8 @@ if(WIN32)
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/launcher/wheels $<TARGET_FILE_DIR:f1ce_launcher>/wheels
     COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/launcher/environments $<TARGET_FILE_DIR:f1ce_launcher>/ENVIRONMENTS)
 endif()
-# the new launcher (Dear ImGui on SDL3's renderer; Windows and Linux): its fonts and logo built into it
-if(F1CE_HOST STREQUAL "SDL")
+# the new launcher (Dear ImGui on SDL3's renderer; desktop only, not in the Android app): its fonts and logo built in
+if(F1CE_HOST STREQUAL "SDL" AND NOT ANDROID)
   set(LAUNCHER_GEN ${CMAKE_CURRENT_BINARY_DIR}/launcher_gen)
   set(LAUNCHER_EMBEDS)
   foreach(embed font_black_italic|third_party/exo2/Exo2-BlackItalic.ttf

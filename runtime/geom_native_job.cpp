@@ -18,7 +18,7 @@
 //                         c57 = sign bit when byte 1 of P0 is positive (signed), area test on (ctx+688 unset)
 // All float operations as the SPU's (saturating multiply / fused multiply-add / add, spu_ops.h).
 #include <cfloat>
-#include <immintrin.h>
+#include "x86compat.h"
 #include <cmath>
 #include <cstring>
 #include <atomic>

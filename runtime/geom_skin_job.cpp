@@ -17,7 +17,7 @@
 #include <atomic>
 #include <cfloat>
 #include <cstring>
-#include <immintrin.h>
+#include "x86compat.h"
 #include <vector>
 
 #include "kernel.h"

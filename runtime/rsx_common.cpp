@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <filesystem>
-#include <immintrin.h>
+#include "x86compat.h"
 #include <set>
 #include <sstream>
 

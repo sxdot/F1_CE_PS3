@@ -57,8 +57,13 @@ struct V {
 FORCE_INLINE V splat(u32 x) { return {_mm_set1_epi32((int)x)}; }
 FORCE_INLINE V operator+(V a, V b) { return {_mm_add_epi32(a.v, b.v)}; }
 FORCE_INLINE V operator-(V a, V b) { return {_mm_sub_epi32(a.v, b.v)}; }
+#if defined(__aarch64__)   // NEON's immediate shifts need a constant: shift by a register (same results, 0 at n >= 32)
+FORCE_INLINE V operator<<(V a, int n) { return {_mm_sll_epi32(a.v, _mm_cvtsi32_si128(n))}; }
+FORCE_INLINE V operator>>(V a, int n) { return {_mm_srl_epi32(a.v, _mm_cvtsi32_si128(n))}; }   // rotmi -n
+#else
 FORCE_INLINE V operator<<(V a, int n) { return {_mm_slli_epi32(a.v, n)}; }
 FORCE_INLINE V operator>>(V a, int n) { return {_mm_srli_epi32(a.v, n)}; }   // rotmi -n
+#endif
 FORCE_INLINE V operator&(V a, V b) { return {_mm_and_si128(a.v, b.v)}; }
 FORCE_INLINE V operator^(V a, V b) { return {_mm_xor_si128(a.v, b.v)}; }
 FORCE_INLINE V clgt(V a, V b) {

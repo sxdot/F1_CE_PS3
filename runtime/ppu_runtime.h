@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <immintrin.h>
+#include "x86compat.h"
 
 using u8 = uint8_t;
 using u16 = uint16_t;
@@ -248,7 +248,11 @@ FORCE_INLINE void ppu_fp_rc(PPUContext& c) { cr_fp_rc(c.cr[4], c.cr[5], c.cr[6],
 // sync/lwsync: full fence (x86 needs it only for store->load ordering, but it also stops compiler
 // reordering); eieio/isync: compiler barrier (x86 TSO already keeps store->store and load->load order)
 #define PPU_SYNC() std::atomic_thread_fence(std::memory_order_seq_cst)
+#if defined(__aarch64__)   // AArch64 reorders stores itself: eieio/isync need a real barrier there
+#define PPU_EIEIO() std::atomic_thread_fence(std::memory_order_seq_cst)
+#else
 #define PPU_EIEIO() std::atomic_signal_fence(std::memory_order_seq_cst)
+#endif
 FORCE_INLINE void ppu_dcbz(u32 ea) { memset(gmem(ea & ~127u), 0, 128); }
 
 #include "vmx.h"

@@ -2,7 +2,7 @@
 #pragma once
 #include "ppu_runtime.h"
 
-#include <x86intrin.h>
+#include "x86compat.h"
 
 #include <atomic>
 #include <condition_variable>

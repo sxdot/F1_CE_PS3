@@ -2,7 +2,7 @@
 // (SSE4.2: f1ce_compat for processors without AVX2). The guest's fused multiply-adds (PPU fmadd/vmaddfp, SPU fma/dfma)
 // round once; without FMA3 the helpers here give the same bits from SSE arithmetic.
 #pragma once
-#include <immintrin.h>
+#include "x86compat.h"
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -11,7 +11,7 @@
 #define FORCE_INLINE inline __attribute__((always_inline))
 #endif
 
-#ifdef __FMA__
+#if defined(__FMA__) || defined(__aarch64__)   // AArch64: NEON fmla, one rounding
 FORCE_INLINE __m128 fma_ps(__m128 a, __m128 b, __m128 c) { return _mm_fmadd_ps(a, b, c); }     // a b + c
 FORCE_INLINE __m128 fms_ps(__m128 a, __m128 b, __m128 c) { return _mm_fmsub_ps(a, b, c); }     // a b - c
 FORCE_INLINE __m128 fnma_ps(__m128 a, __m128 b, __m128 c) { return _mm_fnmadd_ps(a, b, c); }   // c - a b

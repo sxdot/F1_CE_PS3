@@ -14,7 +14,12 @@
 #include <shellapi.h>
 #else
 #include <spawn.h>
-extern char** environ;
+#include <unistd.h>   // environ
+#endif
+#ifdef __ANDROID__
+#include <SDL3/SDL_main.h>     // SDL's Java activity calls SDL_main in libmain.so
+#include <SDL3/SDL_system.h>
+#include <unistd.h>
 #endif
 
 u32 g_tls_addr = 0, g_tls_filesz = 0, g_tls_memsz = 0;
@@ -162,8 +167,35 @@ bool spawn_sibling(const char* stem, const std::string& game, const std::vector<
 
 void limit_cpus();   // core.cpp
 
+#ifdef __ANDROID__
+// Android has no working folder or environment of its own: everything lives in the app's external files folder
+// (Android/data/<package>/files, reachable over USB): PS3_GAME/, ps3_data/, shader_cache/, f1ce_recomp.log. The
+// F1CE_* settings come from f1ce_env.txt there, one NAME=value per line (# starts a comment); the renderer is Vulkan
+// unless it says F1CE_RENDERER=opengl.
+static void android_setup() {
+    const char* dir = SDL_GetAndroidExternalStoragePath();
+    if (!dir || chdir(dir) != 0) dir = SDL_GetAndroidInternalStoragePath();
+    if (dir) (void)chdir(dir);
+    if (FILE* f = fopen("f1ce_env.txt", "r")) {
+        char line[1024];
+        while (fgets(line, sizeof(line), f)) {
+            std::string l(line);
+            while (!l.empty() && (l.back() == '\n' || l.back() == '\r' || l.back() == ' ')) l.pop_back();
+            const size_t eq = l.find('=');
+            if (l.empty() || l[0] == '#' || eq == std::string::npos || eq == 0) continue;
+            setenv(l.substr(0, eq).c_str(), l.substr(eq + 1).c_str(), 1);
+        }
+        fclose(f);
+    }
+    setenv("F1CE_RENDERER", "vulkan", 0);
+}
+#endif
+
 int main(int argc, char** argv) {
     namespace fs = std::filesystem;
+#ifdef __ANDROID__
+    android_setup();
+#endif
     limit_cpus();
     // Usage: f1ce [path/to/PS3_GAME] [--trace] [--guest-arg <argument>]...   or: f1ce_online --room (F1CE_NET_PORT)
     // (--guest-arg: the game's own arguments, passed by sys_game_process_exitspawn between f1ce and f1ce_online)

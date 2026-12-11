@@ -17,7 +17,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
-#include <x86intrin.h>
+#include "x86compat.h"
 
 namespace {
 using Handler = void (*)(SPUThread&, u32);
